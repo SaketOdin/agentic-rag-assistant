@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: ara-api, namespace: ara }
+spec:
+  replicas: 3
+  selector: { matchLabels: { app: ara-api } }
+  template:
+    metadata:
+      labels: { app: ara-api }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "8000", prometheus.io/path: /metrics }
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001 }
+      containers:
+        - name: api
+          image: ghcr.io/saketodin/agentic-rag-assistant:latest
+          ports: [{ containerPort: 8000 }]
+          envFrom: [{ configMapRef: { name: ara-config } }, { secretRef: { name: ara-secrets } }]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts: [{ name: model-cache, mountPath: /srv/.cache }, { name: tmp, mountPath: /tmp }]
+          resources:
+            requests: { cpu: 500m, memory: 1Gi }   # local embedding model runs in-process
+            limits: { cpu: "2", memory: 2Gi }
+          readinessProbe: { httpGet: { path: /readyz, port: 8000 }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /healthz, port: 8000 }, periodSeconds: 10 }
+      volumes:
+        - name: model-cache
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata: { name: ara-api, namespace: ara }
+spec:
+  selector: { app: ara-api }
+  ports: [{ port: 80, targetPort: 8000 }]

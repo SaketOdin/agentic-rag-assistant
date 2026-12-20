@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: ara-config, namespace: ara }
+data:
+  ARA_ENV: prod
+  ARA_LLM_PROVIDER: claude
+  ARA_CLAUDE_MODEL: claude-opus-5-5
+  ARA_CLAUDE_EFFORT: medium
+  ARA_WEB_PROVIDER: claude
+  ARA_WEB_BLOCKED_DOMAINS: spam-seo.example
+  ARA_EMBEDDING_PROVIDER: fastembed
+  ARA_VECTOR_BACKEND: postgres
+  ARA_MAX_STEPS: "8"
+  ARA_MAX_TOOL_CALLS: "16"
+  ARA_MAX_REQUERY_ROUNDS: "2"
+  ARA_OTEL_ENABLED: "true"
+  ARA_OTEL_ENDPOINT: http://otel-collector.observability:4317
+# Secrets (ANTHROPIC_API_KEY, ARA_DATABASE_URL, ARA_API_KEYS) live in the `ara-secrets`
+# Secret, ideally synced from a secrets manager by External Secrets Operator. Never commit them.

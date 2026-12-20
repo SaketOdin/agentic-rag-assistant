@@ -1,0 +1,28 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment: { POSTGRES_USER: ara, POSTGRES_PASSWORD: ara, POSTGRES_DB: ara }
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ara"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: .
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      ARA_ENV: dev
+      ARA_VECTOR_BACKEND: postgres
+      ARA_DATABASE_URL: postgresql://ara:ara@postgres:5432/ara
+      ARA_LLM_PROVIDER: ${ARA_LLM_PROVIDER:-fake}
+      ARA_WEB_PROVIDER: ${ARA_WEB_PROVIDER:-fake}
+      ARA_EMBEDDING_PROVIDER: ${ARA_EMBEDDING_PROVIDER:-hashing}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    ports: ["8000:8000"]
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    volumes: ["./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["9090:9090"]

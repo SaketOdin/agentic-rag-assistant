@@ -1,0 +1,22 @@
+{
+  "employees": [
+    {"name": "Priya Raman", "title": "Payments Escalation Manager", "team": "Payments",
+     "email": "priya.raman@acme.example", "manager": "Daniel Okafor", "office": "Pune"},
+    {"name": "Daniel Okafor", "title": "VP Engineering", "team": "Engineering",
+     "email": "daniel.okafor@acme.example", "manager": "Grace Hopkins", "office": "London"},
+    {"name": "Mei Lin", "title": "Security Lead", "team": "Security",
+     "email": "mei.lin@acme.example", "manager": "Daniel Okafor", "office": "Singapore"},
+    {"name": "Tom Becker", "title": "IT Support Engineer", "team": "IT",
+     "email": "tom.becker@acme.example", "manager": "Daniel Okafor", "office": "Berlin"},
+    {"name": "Arjun Mehta", "title": "Payments Engineer", "team": "Payments",
+     "email": "arjun.mehta@acme.example", "manager": "Priya Raman", "office": "Pune"}
+  ],
+  "tickets": [
+    {"id": "INC-1042", "title": "Payments latency spike", "status": "Mitigated", "priority": "P1",
+     "assignee": "Priya Raman", "updated_at": "2026-12-15"},
+    {"id": "IT-2210", "title": "Laptop replacement", "status": "In Progress", "priority": "P3",
+     "assignee": "Tom Becker", "updated_at": "2026-12-12"},
+    {"id": "SEC-311", "title": "Phishing report", "status": "Closed", "priority": "P2",
+     "assignee": "Mei Lin", "updated_at": "2026-11-30"}
+  ]
+}
