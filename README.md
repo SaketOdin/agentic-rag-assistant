@@ -166,7 +166,7 @@ All settings are `ARA_`-prefixed environment variables (`ara/config.py`, `.env.e
 - The live eval has not been run; quality with the real model is unmeasured.
 - The faithfulness metric is a lexical proxy and will under-count paraphrased claims.
 
-Designed and directed by Saket Gupta; code largely written with Claude (AI pair-programmer). Design decisions are documented in `docs/`.
+Design decisions are documented in `docs/`.
 
 ## Run in a dev container
 
