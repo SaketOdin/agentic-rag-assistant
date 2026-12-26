@@ -1,6 +1,7 @@
 services:
   postgres:
     image: pgvector/pgvector:pg17
+    volumes: ["pgdata:/var/lib/postgresql/data"]
     environment: { POSTGRES_USER: ara, POSTGRES_PASSWORD: ara, POSTGRES_DB: ara }
     ports: ["5432:5432"]
     healthcheck:
@@ -20,9 +21,14 @@ services:
       ARA_WEB_PROVIDER: ${ARA_WEB_PROVIDER:-fake}
       ARA_EMBEDDING_PROVIDER: ${ARA_EMBEDDING_PROVIDER:-hashing}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes: ["models:/srv/.cache"]    # local embedding and reranking models, downloaded once
     ports: ["8000:8000"]
 
   prometheus:
     image: prom/prometheus:v3.1.0
     volumes: ["./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
     ports: ["9090:9090"]
+
+volumes:
+  pgdata: {}
+  models: {}

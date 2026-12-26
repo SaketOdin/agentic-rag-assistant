@@ -1,0 +1,26 @@
+{"question": "How much holiday do I get in my first year?", "doc": "employee-handbook", "contains": "20 days of annual leave"}
+{"question": "Can I move unused vacation into next year?", "doc": "employee-handbook", "contains": "carried over"}
+{"question": "Time off after having a baby", "doc": "employee-handbook", "contains": "16 weeks"}
+{"question": "Am I allowed to work from home?", "doc": "employee-handbook", "contains": "work remotely"}
+{"question": "When do I have to be online for meetings?", "doc": "employee-handbook", "contains": "Core collaboration hours"}
+{"question": "My computer is broken, how do I get a new one?", "doc": "employee-handbook", "contains": "Laptop replacements"}
+{"question": "How fast must I answer the pager?", "doc": "payments-oncall-runbook", "contains": "acknowledge a Sev1"}
+{"question": "Who takes over when we are stuck on a major outage?", "doc": "payments-oncall-runbook", "contains": "Priya Raman"}
+{"question": "Customer's bank refused the payment, do we need to act?", "doc": "payments-oncall-runbook", "contains": "PAY-4003"}
+{"question": "How do we switch to the backup processor?", "doc": "payments-oncall-runbook", "contains": "failover flag"}
+{"question": "Which subscription packages can customers buy?", "doc": "product-faq", "contains": "three tiers"}
+{"question": "What availability do we promise big customers?", "doc": "product-faq", "contains": "99.9 percent"}
+{"question": "Where are the product's servers located?", "doc": "product-faq", "contains": "eu-west"}
+{"question": "How long do we keep client records?", "doc": "product-faq", "contains": "13 months"}
+{"question": "Which company are we buying?", "doc": "project-falcon", "contains": "Beacon Labs"}
+{"question": "How much money was set aside for the takeover?", "doc": "project-falcon", "contains": "42 million"}
+{"question": "Rules for choosing a login secret", "doc": "security-policy", "contains": "14 characters"}
+{"question": "Do I need a second factor to sign in?", "doc": "security-policy", "contains": "Multi-factor"}
+{"question": "Must the hard drive on my notebook be protected?", "doc": "security-policy", "contains": "full-disk encryption"}
+{"question": "May I keep secret files on my own phone?", "doc": "security-policy", "contains": "personal devices"}
+{"question": "I think we were hacked, whom do I tell?", "doc": "security-policy", "contains": "Security incidents must be reported"}
+{"question": "Can I fly in a better seat on a long trip?", "doc": "travel-expense-policy", "contains": "Business class"}
+{"question": "Maximum price for a room in an expensive city", "doc": "travel-expense-policy", "contains": "350 USD"}
+{"question": "How much can I spend on food abroad?", "doc": "travel-expense-policy", "contains": "per diem"}
+{"question": "Will the company pay for wine at dinner?", "doc": "travel-expense-policy", "contains": "Alcohol"}
+{"question": "Deadline for claiming money back after a trip", "doc": "travel-expense-policy", "contains": "within 30 days"}

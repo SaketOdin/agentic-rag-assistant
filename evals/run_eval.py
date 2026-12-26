@@ -3,6 +3,7 @@
     python -m evals.run_eval                 # offline: fake model, fake web, hashing embedder (CI gate)
     python -m evals.run_eval --live          # real Claude for every reasoning step (costs money)
     python -m evals.run_eval --live --web claude   # also use the real server-side web search
+    python -m evals.run_eval --database-url postgresql://...   # Postgres; adds the sample docs to it
 
 The web fixtures describe fictional sites (``*.example``), so ``--live`` keeps the fake web
 search unless ``--web claude`` is given; with real web search the needs-web questions are
@@ -44,22 +45,25 @@ def load_dataset(path: Path = DATASET) -> list[dict[str, Any]]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def eval_settings(live: bool, web: str) -> Settings:
+def eval_settings(live: bool, web: str, database_url: str | None = None) -> Settings:
     base: dict[str, Any] = {
         "env": "test",
         "vector_backend": "memory",
         "web_blocked_domains": "spam-seo.example",
         "web_provider": web,
     }
+    if database_url:
+        base |= {"vector_backend": "postgres", "database_url": database_url}
     if live:
         return Settings(llm_provider="claude", **base)
     return Settings(llm_provider="fake", embedding_provider="hashing", **base)
 
 
 async def run_eval(live: bool = False, web: str = "fake",
-                   dataset: list[dict[str, Any]] | None = None) -> tuple[list[ItemScore], dict[str, Any]]:
+                   dataset: list[dict[str, Any]] | None = None,
+                   database_url: str | None = None) -> tuple[list[ItemScore], dict[str, Any]]:
     items = dataset or load_dataset()
-    c = build_container(eval_settings(live, web))
+    c = build_container(eval_settings(live, web, database_url))
     await c.start()
     try:
         await c.ingestion.ingest(load_directory(ROOT / "data" / "sample"))
@@ -105,9 +109,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--live", action="store_true", help="use the real Claude API (not for CI)")
     parser.add_argument("--web", choices=["fake", "claude"], default="fake")
     parser.add_argument("--out", help="write per-item scores and the summary as JSON")
+    parser.add_argument("--database-url", help="use the Postgres index of a test database")
     args = parser.parse_args(argv)
 
-    scores, summary = asyncio.run(run_eval(live=args.live, web=args.web))
+    scores, summary = asyncio.run(run_eval(live=args.live, web=args.web, database_url=args.database_url))
     print_report(scores, summary)
     if args.out:
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)

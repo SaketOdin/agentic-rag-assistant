@@ -27,6 +27,9 @@ CLAIMS = Counter("ara_claims_total", "Verified claims by verdict", ["verdict"])
 LLM_TOKENS = Counter("ara_llm_tokens_total", "LLM tokens", ["phase", "kind"])
 LLM_COST = Counter("ara_llm_cost_usd_total", "Estimated LLM spend in USD", ["phase"])
 INGESTED_CHUNKS = Counter("ara_chunks_indexed_total", "Chunks written to the index")
+INGESTED_DOCUMENTS = Counter("ara_documents_total", "Documents received", ["status"])
+RERANK_FAILURES = Counter("ara_rerank_failures_total", "Searches that kept their order: reranker failed")
+FEEDBACK = Counter("ara_feedback_total", "Answers rated by their readers", ["helpful"])
 
 
 def configure_logging(env: str) -> None:

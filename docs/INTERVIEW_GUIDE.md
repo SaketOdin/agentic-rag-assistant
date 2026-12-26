@@ -112,11 +112,21 @@ Only as a pipeline check. The fake model is rule-based and the questions are wor
 handle them. It proves routing, ACLs, assembly, citations, verification and abstention work
 together. Real quality needs the live run, which hasn't been done yet; the README says so.
 
+**Q: Is a reranker worth it?** (`evals/retrieval_eval.py`)
+Measured with real local models: the right passage came first for 54% of the questions without it
+and 88% with it. It reads 20 candidates per search on the CPU and needs no API. Small sample, so
+the README says to measure again on your own documents.
+
+**Q: What happens when a document is updated?** (`ara/ingest.py`)
+A hash of text, readers and embedding settings decides: same hash, skipped; otherwise the new
+version replaces all chunks in one transaction, with a version check so that two updates at once
+can't mix. Readers are kept unless the request changes them.
+
 **Q: How do you track cost?** (`ara/accounting.py`)
 `UsageMeter` records tokens per phase, including cache writes/reads and server web searches,
 prices them from config, stores the summary in the trace and exports Prometheus counters.
 
 **Q: What would you build next?**
-A persistent run store; per-phase model/effort settings (cheaper verify/assess); a cross-encoder
-reranker; streaming the final answer text; an NLI-based verifier; a live eval in a nightly job
+OCR for scanned pages; background ingestion for very large files; per-phase model/effort settings
+(cheaper verify/assess); streaming the final answer text; an NLI-based verifier; a live eval in a nightly job
 with a cost cap.

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -34,12 +35,44 @@ class Principal:
 # --------------------------------------------------------------------------- corpus
 
 
+class TextSection(BaseModel):
+    text: str
+    location: str = ""  # where in the file, e.g. "page 3"; shown in citations
+
+
 class Document(BaseModel):
     id: str
     title: str
     text: str
     source: str = ""
-    acl_groups: list[str] = Field(default_factory=lambda: [EVERYONE])
+    # None: not stated. A new document is then for everyone, an update keeps its readers.
+    acl_groups: list[str] | None = None
+    sections: list[TextSection] = Field(default_factory=list)  # empty: chunk ``text`` as a whole
+
+
+class DocumentInfo(BaseModel):
+    """What is stored about a document besides its chunks."""
+
+    id: str
+    title: str
+    source: str = ""
+    acl_groups: list[str]
+    content_hash: str = Field(default="", exclude=True)
+    version: int = 1
+    chunks: int = 0
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class IngestResult(BaseModel):
+    document: DocumentInfo
+    status: Literal["created", "updated", "unchanged"]
+
+
+class DocumentConflict(RuntimeError):
+    """Someone else changed the document while this version was being prepared."""
+
+    def __init__(self, doc_id: str) -> None:
+        super().__init__(f"document {doc_id!r} was changed at the same time; please send it again")
 
 
 class Chunk(BaseModel):
@@ -47,6 +80,7 @@ class Chunk(BaseModel):
     doc_id: str
     title: str
     source: str
+    location: str = ""
     ordinal: int
     text: str
     acl_groups: list[str]
@@ -100,12 +134,19 @@ class Evidence(BaseModel):
     rank: int  # 1-based rank inside that tool call
     chunk_id: str | None = None
     doc_id: str | None = None
+    location: str = ""
     url: str | None = None
     api_function: str | None = None
     api_args: dict[str, Any] | None = None
     retrieved_by: list[str] = Field(default_factory=list)  # tool call ids
     ranks: list[int] = Field(default_factory=list)  # rank in each retrieving call
     fused_score: float = 0.0
+
+    @property
+    def where(self) -> str:
+        """Where a reader can find the passage."""
+        chunk = f"{self.chunk_id}, {self.location}" if self.location else self.chunk_id
+        return self.url or chunk or self.api_function or ""
 
     @property
     def source_key(self) -> str:
@@ -177,6 +218,7 @@ class Citation(BaseModel):
     snippet: str
     chunk_id: str | None = None
     doc_id: str | None = None
+    location: str = ""
     url: str | None = None
     api_function: str | None = None
     api_args: dict[str, Any] | None = None
@@ -217,6 +259,11 @@ class UsageSummary(BaseModel):
     cost_usd: float = 0.0
 
 
+class Feedback(BaseModel):
+    helpful: bool
+    comment: str = Field(default="", max_length=2000)
+
+
 class RunTrace(BaseModel):
     run_id: str
     user_id: str
@@ -237,3 +284,4 @@ class RunTrace(BaseModel):
     usage: UsageSummary = Field(default_factory=UsageSummary)
     final: FinalAnswer | None = None
     duration_ms: int = 0
+    feedback: Feedback | None = None

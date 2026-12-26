@@ -26,7 +26,7 @@ def create_app(settings: Settings | None = None, container: Container | None = N
         finally:
             await container.close()
 
-    app = FastAPI(title="Agentic RAG Assistant", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="Agentic RAG Assistant", version="0.2.0", lifespan=lifespan)
     app.state.container = container
     app.state.principals = settings.principals()
     api.install(app)

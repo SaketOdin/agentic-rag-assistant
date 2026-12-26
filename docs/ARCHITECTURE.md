@@ -30,6 +30,7 @@ flowchart LR
         WSP[[WebSearch]]
         EMB[[Embedder]]
         RS[[RunStore]]
+        RK[[Reranker]]
     end
     subgraph Adapters
         CL[ClaudeReasoningModel]
@@ -40,11 +41,12 @@ flowchart LR
         FWS[FakeWebSearch]
         FE[FastEmbed / Hashing]
         REG[ApiRegistry + backend]
-        MRS[MemoryRunStore]
+        MRS[MemoryRunStore / PgRunStore]
+        RR[Local cross-encoder / Voyage]
     end
     API & CLI & EVAL --> ORC
     ORC --> RM & RS
-    ORC --> EX --> VI & WSP & EMB & REG
+    ORC --> EX --> VI & WSP & EMB & REG & RK
     EX --> EVS
     ORC --> EVS & VER
     RM -.-> CL & FK
@@ -52,6 +54,7 @@ flowchart LR
     WSP -.-> CWS & FWS
     EMB -.-> FE
     RS -.-> MRS
+    RK -.-> RR
 ```
 
 `ara/container.py` is the only module that knows which adapter backs which port. Tests swap in
@@ -111,7 +114,7 @@ With `stream=true` every arrow back to the orchestrator becomes an SSE event (`p
 ### Tools
 | Tool | Backed by | Notes |
 |---|---|---|
-| `vector_search` | `VectorIndex` port | Hybrid: BM25/`tsvector` + cosine, fused with RRF. ACL groups injected by the executor from the caller; the schema has no group field. |
+| `vector_search` | `VectorIndex` port | Hybrid: BM25/`tsvector` + cosine, fused with RRF, then reordered by the reranker (it reads `ARA_RERANK_CANDIDATES` passages; if it fails the search order is kept). ACL groups injected by the executor from the caller; the schema has no group field. |
 | `web_search` | `WebSearch` port | `ClaudeWebSearch` runs a focused sub-request whose only tool is Anthropic's server-side `web_search_20260318`; cited passages (`web_search_result_location.cited_text`) become evidence. `pause_turn` is resumed by resending the paused turn unchanged (no extra user message), reusing the container ID. Domain policy is sent as `allowed_domains`/`blocked_domains` and re-applied locally. |
 | `call_api` | `ApiRegistry` | One tool, many typed functions. Pydantic input models give the JSON schema (strict-mode friendly: closed objects, all fields required) and runtime validation. Results are rendered as one factual sentence so they can be cited and verified like documents. |
 
@@ -119,6 +122,15 @@ Every input is validated with `jsonschema` before execution. This is required be
 turns stream with `eager_input_streaming: true` (the API then skips its own input validation),
 and it is a sensible trust boundary anyway. Invalid input returns an `is_error` tool result so
 the model can retry; it doesn't consume tool budget.
+
+### Documents
+- A file is parsed into sections with a location (page, slide, sheet, heading); chunks never cross
+  a section, so a citation can say where to look.
+- A document's hash covers its text, readers, embedding model and chunk settings. Same hash:
+  nothing to do. Otherwise the new version replaces the old chunks in one transaction. Two
+  simultaneous updates can't both win: the second gets a 409.
+- If a request doesn't say who may read an update, the current readers stay. Uploading a new
+  version of a restricted document can't open it to everyone by accident.
 
 ### Evidence, provenance and citations
 - Evidence IDs: `doc:<doc_id>#<ordinal>` (the chunk ID), `web:<hash(url, passage)>`,
@@ -142,7 +154,8 @@ the model can retry; it doesn't consume tool budget.
 ### Access control
 Document ACL groups live on every chunk. `MemoryIndex` filters before ranking; `PgVectorIndex`
 filters in SQL with `acl_groups && $groups` (GIN-indexed), so unauthorised rows never leave the
-database. Every principal implicitly has `everyone` and `user:<id>`. Run traces are readable only
+database. The HNSW index filters late and can miss the few rows a restricted reader may see; when
+it returns fewer than requested, the search is repeated exactly. Every principal implicitly has `everyone` and `user:<id>`. Run traces are readable only
 by the user who created them (404 otherwise, so run IDs don't leak).
 
 ### Claude request conventions
@@ -179,8 +192,8 @@ by the user who created them (404 otherwise, so run IDs don't leak).
 | Postgres down | `/readyz` returns 503; the pod leaves the load balancer |
 
 ## Scaling notes
-- The API is stateless apart from the in-memory run store; swap in a persistent `RunStore` and
-  scale horizontally (HPA in `deploy/k8s`).
+- With `ARA_VECTOR_BACKEND=postgres` the API keeps no state of its own; scale horizontally
+  (HPA in `deploy/k8s`).
 - Latency is dominated by sequential model calls (plan, 1-N research turns, assess, compose,
   verify). Levers: lower `effort` for assess/verify, cap steps, cache hits on the static prefix.
 - The local embedding model runs in-process on CPU; for heavy ingest, move embeddings to a

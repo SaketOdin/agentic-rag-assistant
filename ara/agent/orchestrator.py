@@ -39,7 +39,15 @@ from ara.domain import (
 )
 from ara.llm.errors import ModelError, ModelRefusal
 from ara.observability import AGENT_STEPS, CLAIMS, REQUERIES, RUN_LATENCY, RUNS
-from ara.ports import Embedder, ReasoningModel, ResearchSession, RunStore, VectorIndex, WebSearch
+from ara.ports import (
+    Embedder,
+    ReasoningModel,
+    Reranker,
+    ResearchSession,
+    RunStore,
+    VectorIndex,
+    WebSearch,
+)
 
 log = structlog.get_logger(__name__)
 
@@ -53,6 +61,7 @@ class Budgets:
     max_tool_calls: int = 16
     max_requery_rounds: int = 2
     search_top_k: int = 5
+    rerank_candidates: int = 20
     web_max_results: int = 5
     context_max_items: int = 12
     context_max_per_doc: int = 3
@@ -87,10 +96,12 @@ class AgentOrchestrator:
         runs: RunStore,
         pricing: Pricing,
         budgets: Budgets,
+        reranker: Reranker | None = None,
     ) -> None:
         self._model, self._index, self._embedder = model, index, embedder
         self._web, self._registry, self._specs = web, registry, tool_specs
         self._runs, self._pricing, self._b = runs, pricing, budgets
+        self._reranker = reranker
 
     # ------------------------------------------------------------------ public API
 
@@ -187,7 +198,8 @@ class AgentOrchestrator:
         executor = ToolExecutor(
             self._specs, self._index, self._embedder, self._web, self._registry, store, principal,
             meter, max_calls=self._b.max_tool_calls, default_top_k=self._b.search_top_k,
-            web_max_results=self._b.web_max_results,
+            web_max_results=self._b.web_max_results, reranker=self._reranker,
+            rerank_candidates=self._b.rerank_candidates,
         )
         return _Run(trace=trace, meter=meter, store=store, executor=executor, started=time.perf_counter())
 
