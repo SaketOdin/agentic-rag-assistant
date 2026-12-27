@@ -1,6 +1,8 @@
 """Command line interface.
 
-    ara ingest data/sample                      # index a folder of markdown files
+    ara ingest data/sample                      # index a folder (PDF, Word, Excel, Markdown, ...)
+    ara documents                               # list what is indexed
+    ara delete travel-expense-policy            # remove a document
     ara ask "What is the hotel cap?" --groups employees --docs data/sample
     ara ask "..." --trace                       # print the full run trace as JSON
     ara serve                                   # run the HTTP API
@@ -26,11 +28,31 @@ async def _ingest(path: str) -> int:
     c = build_container(get_settings())
     await c.start()
     try:
-        counts = await c.ingestion.ingest(load_directory(path))
+        results = await c.ingestion.ingest(load_directory(path))
     finally:
         await c.close()
-    for doc_id, n in counts.items():
-        print(f"{doc_id}: {n} chunks")
+    for r in results:
+        print(f"{r.document.id}: {r.status}, version {r.document.version}, {r.document.chunks} chunks")
+    return 0
+
+
+async def _documents(delete: str | None) -> int:
+    settings = get_settings()
+    if settings.vector_backend == "memory":
+        print("The in-memory index is empty between commands; set ARA_VECTOR_BACKEND=postgres.",
+              file=sys.stderr)
+        return 1
+    c = build_container(settings)
+    await c.start()
+    try:
+        if delete:
+            found = await c.index.delete_document(delete)
+            print(f"{delete}: {'deleted' if found else 'not found'}")
+            return 0 if found else 1
+        for d in await c.index.list_documents(None):
+            print(f"{d.id}  v{d.version}  {d.chunks} chunks  readers: {', '.join(d.acl_groups)}  {d.title}")
+    finally:
+        await c.close()
     return 0
 
 
@@ -63,7 +85,7 @@ async def _ask(args: argparse.Namespace) -> int:
     if final.citations:
         print("\nSources:")
         for cit in final.citations:
-            where = cit.url or cit.chunk_id
+            where = cit.url or ", ".join(w for w in (cit.chunk_id, cit.location) if w)
             print(f"  [{cit.n}] {cit.title}" + (f" - {where}" if where else " (internal API)"))
     print(f"\n(run {trace.run_id} | outcome={final.outcome} | steps={trace.steps_used} | "
           f"requeries={trace.requery_rounds} | cost=${trace.usage.cost_usd:.4f})")
@@ -74,8 +96,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ara", description="Agentic RAG knowledge assistant")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    p_ingest = sub.add_parser("ingest", help="index a folder of markdown documents")
+    p_ingest = sub.add_parser("ingest", help="index a folder of documents")
     p_ingest.add_argument("path", nargs="?", default=str(ROOT / "data" / "sample"))
+
+    sub.add_parser("documents", help="list indexed documents (Postgres index)")
+    p_delete = sub.add_parser("delete", help="remove a document (Postgres index)")
+    p_delete.add_argument("doc_id")
 
     p_ask = sub.add_parser("ask", help="ask a question")
     p_ask.add_argument("question")
@@ -92,6 +118,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.cmd == "ingest":
         return asyncio.run(_ingest(args.path))
+    if args.cmd in ("documents", "delete"):
+        return asyncio.run(_documents(getattr(args, "doc_id", None)))
     if args.cmd == "ask":
         return asyncio.run(_ask(args))
     import uvicorn

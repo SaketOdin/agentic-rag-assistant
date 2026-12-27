@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agentic RAG assistant</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1>Agentic RAG assistant</h1>
+  <label>API key <input id="key" type="password" autocomplete="off"></label>
+</header>
+<main>
+  <section>
+    <h2>Ask</h2>
+    <form id="ask">
+      <label for="question">Question</label>
+      <textarea id="question" rows="3" maxlength="2000" required></textarea>
+      <button>Ask</button>
+    </form>
+    <p id="ask-status" role="status"></p>
+    <ol id="steps"></ol>
+    <div id="answer" hidden>
+      <p id="answer-text"></p>
+      <h3>Sources</h3>
+      <ol id="sources"></ol>
+      <div id="rating">
+        <button type="button" data-helpful="true">Helpful</button>
+        <button type="button" data-helpful="false">Not helpful</button>
+      </div>
+    </div>
+  </section>
+  <section>
+    <h2>Documents</h2>
+    <form id="upload">
+      <label for="file">File (PDF, Word, Excel, PowerPoint, HTML, CSV, Markdown or text)</label>
+      <input id="file" type="file" required
+             accept=".pdf,.docx,.xlsx,.pptx,.html,.htm,.csv,.json,.md,.markdown,.txt">
+      <label for="groups">Who can read it (groups, separated by commas)</label>
+      <input id="groups" placeholder="Empty: everyone, or the current readers">
+      <button>Upload</button>
+    </form>
+    <p id="doc-status" role="status"></p>
+    <button id="refresh" type="button">Show documents</button>
+    <ul id="documents"></ul>
+  </section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

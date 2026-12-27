@@ -26,6 +26,7 @@ class HashingEmbedder:
 
     def __init__(self, dim: int = 384) -> None:
         self.dim = dim
+        self.name = f"hashing-{dim}"
 
     def _embed(self, text: str) -> list[float]:
         toks = tokens(text)
@@ -50,6 +51,7 @@ class FastEmbedEmbedder:
 
     def __init__(self, model_name: str, dim: int) -> None:
         self.dim = dim
+        self.name = model_name
         self._model_name = model_name
         self._model: Any = None
 

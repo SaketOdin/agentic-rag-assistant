@@ -48,14 +48,16 @@ once. This repo is the agentic counterpart:
 | **Planning** | Query decomposition into self-contained sub-questions with suggested tools (`ara/llm/claude.py`, structured output) |
 | **Agent loop** | Manual Claude tool loop: model-chosen, parallel tool calls; assistant content (incl. thinking blocks) passed back unchanged (`ara/llm/claude.py`, `ara/agent/orchestrator.py`) |
 | **Stop conditions** | Step budget, tool-call budget, re-query round cap, plus an evidence **sufficiency check** before answering |
-| **Tools** | `vector_search` (hybrid BM25 + vectors, RRF; in-memory and pgvector adapters), `web_search` (Anthropic `web_search_20260318` behind a port, allow/deny domains), `call_api` (registry of typed functions, sample directory + ticket backend) |
+| **Documents** | Upload PDF, Word, Excel, PowerPoint, HTML, CSV, JSON, Markdown or text through the API, the web page or the CLI. The same file again is skipped, a changed one becomes a new version, and an update keeps its readers unless new ones are given (`ara/ingest.py`, `ara/parsers.py`) |
+| **Tools** | `vector_search` (hybrid BM25 + vectors, RRF, optional reranker; in-memory and pgvector adapters), `web_search` (Anthropic `web_search_20260318` behind a port, allow/deny domains), `call_api` (registry of typed functions, sample directory + ticket backend) |
 | **Context assembly** | Merge + dedupe (same ID or same text), RRF across all retrieval calls, per-doc cap, source-type diversity (`ara/agent/evidence.py`) |
-| **Citations** | Claims cite numbered evidence; final answer renumbers `[n]` and maps each to `evidence_id`, `chunk_id`/`doc_id`, URL, or API call |
+| **Citations** | Claims cite numbered evidence; final answer renumbers `[n]` and maps each to `evidence_id`, `chunk_id`/`doc_id` with its page, slide, sheet or section, URL, or API call |
 | **Verification** | Deterministic pre-check (missing/invalid citations) + model fact-check per claim; one repair round; unsupported claims removed and reported (`ara/agent/verification.py`) |
 | **Access control** | Document-level ACL groups on every chunk, filtered inside the index (SQL `&&` for pgvector); groups come from the caller, never from the model |
 | **Tracing & cost** | Per-run trace: plan, every model turn, tool calls with inputs/latency/evidence IDs, verdicts, per-phase tokens (incl. cache reads) and USD cost |
+| **Feedback** | Readers rate an answer; the rating is stored with the run. With Postgres, runs are kept for `ARA_RUN_RETENTION_DAYS` (90) |
 | **Metrics** | Prometheus: runs by outcome, steps, tool calls, re-queries, claim verdicts, tokens, cost, HTTP |
-| **API & CLI** | FastAPI: ingest, ask (JSON or **SSE** step stream), get run. CLI: `ara ingest / ask / serve` |
+| **API & CLI** | FastAPI: ingest, upload, list, delete, ask (JSON or **SSE** step stream), get run, feedback, and a small web page at `/`. CLI: `ara ingest / documents / delete / ask / serve` |
 | **Evals** | 21 questions over bundled docs (single-hop, multi-hop, needs-web, needs-API, unanswerable incl. ACL-denied); correctness, citation precision/recall, faithfulness, refusal accuracy; CI gate with a scripted fake model; `--live` for real runs |
 | **Delivery** | Multi-stage non-root Docker image, docker-compose (pgvector + Prometheus), Kubernetes manifests (HPA, PDB, hardened pod), GitHub Actions (lint, types, tests, eval gate, pgvector integration, image build) |
 
@@ -91,12 +93,16 @@ export ARA_LLM_PROVIDER=claude ARA_WEB_PROVIDER=claude
 ara ask "How many days of annual leave do new employees get?" --docs data/sample
 ```
 
+Or open http://localhost:8000 and use the page (`dev-key` is the development API key).
+
 HTTP API (`uvicorn ara.main:app` or `docker compose up --build`):
 
 ```bash
 curl -H "X-API-Key: dev-key" -H "Content-Type: application/json" \
      -d '{"documents":[{"id":"handbook","title":"Handbook","text":"...","acl_groups":["employees"]}]}' \
      localhost:8000/v1/documents
+curl -H "X-API-Key: dev-key" -F "file=@travel-policy.pdf" -F "acl_groups=employees" \
+     localhost:8000/v1/documents/upload
 curl -N -H "X-API-Key: dev-key" -H "Content-Type: application/json" \
      -d '{"question":"What is the status of ticket INC-1042?","stream":true}' localhost:8000/v1/ask
 curl -H "X-API-Key: dev-key" localhost:8000/v1/runs/<run_id>      # full trace
@@ -133,6 +139,22 @@ intentionally empty.**
 | Refusal accuracy | _not run_ |
 | Mean steps / cost per question | _not run_ |
 
+### Search quality
+
+`python -m evals.retrieval_eval --compare` measures search alone: 26 questions worded differently
+from the documents, 20 passages, real local models, no API key. "First" is how often the right
+passage came first.
+
+| Embeddings | Reranker | First | Top 3 | MRR |
+|---|---|---|---|---|
+| hashing (offline) | none | 31% | 46% | 0.41 |
+| hashing (offline) | local cross-encoder | 69% | 77% | 0.73 |
+| fastembed (default) | none | 54% | 92% | 0.73 |
+| fastembed (default) | **local cross-encoder (default)** | **88%** | **100%** | **0.94** |
+
+So the local reranker is on by default next to real embeddings (`ARA_RERANKER=auto`). The sample
+is small; measure again with your own documents. CI fails if the default falls below 80% first.
+
 The web fixtures describe fictional `*.example` sites, so `--live` keeps the fake web search
 unless you pass `--web claude`.
 
@@ -144,7 +166,8 @@ ara/
   llm/          Claude adapter, prompts + JSON schemas, deterministic fake model
   adapters/     embeddings, memory + pgvector indexes, web search, API registry, run store
   ports.py      hexagonal ports (protocols)        container.py  composition root
-  api.py main.py cli.py config.py observability.py accounting.py ingest.py
+  api.py main.py cli.py config.py observability.py accounting.py
+  ingest.py parsers.py rerank.py   static/  the web page
 data/           sample docs (with ACL front matter), web + API fixtures
 evals/          dataset, metrics, runner
 docs/           ARCHITECTURE.md, adr/, INTERVIEW_GUIDE.md
@@ -156,12 +179,14 @@ deploy/         k8s manifests, prometheus config
 All settings are `ARA_`-prefixed environment variables (`ara/config.py`, `.env.example`), e.g.
 `ARA_LLM_PROVIDER` (`claude`/`fake`), `ARA_WEB_PROVIDER`, `ARA_WEB_BLOCKED_DOMAINS`,
 `ARA_EMBEDDING_PROVIDER` (`fastembed`/`hashing`), `ARA_VECTOR_BACKEND` (`memory`/`postgres`),
+`ARA_RERANKER` (`auto`/`none`/`local`/`voyage`), `ARA_MAX_UPLOAD_MB`, `ARA_RUN_RETENTION_DAYS`,
 `ARA_MAX_STEPS`, `ARA_MAX_REQUERY_ROUNDS`, `ARA_CLAUDE_EFFORT`.
 
 ## Limitations
 
-- Run traces are kept in memory (bounded); a multi-replica deployment needs a persistent
-  `RunStore` adapter.
+- Scanned pages have no text to read; the upload says which pages were skipped. There is no OCR.
+- Uploads are read and embedded during the request, so a very large file keeps the caller waiting.
+- `ARA_VECTOR_BACKEND=memory` forgets documents and runs on restart; use `postgres` to keep them.
 - API keys map to users/groups from config; production would use an identity provider.
 - The live eval has not been run; quality with the real model is unmeasured.
 - The faithfulness metric is a lexical proxy and will under-count paraphrased claims.

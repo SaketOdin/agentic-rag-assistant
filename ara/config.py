@@ -5,7 +5,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from ara.domain import Principal
@@ -52,6 +52,14 @@ class Settings(BaseSettings):
     chunk_words: int = 120
     chunk_overlap_words: int = 20
     rrf_k: int = 60
+    max_upload_mb: int = 25
+
+    # --- Reranking. "local" runs a small cross-encoder on the CPU, "voyage" calls Voyage AI,
+    # "auto" is local next to real embeddings and none next to the offline hashing ones.
+    reranker: Literal["auto", "none", "local", "voyage"] = "auto"
+    rerank_model: str = ""  # empty: the provider's default below
+    rerank_candidates: int = 20  # passages the reranker reads per search
+    voyage_api_key: SecretStr | None = None
 
     # --- Agent loop budgets & stop conditions
     max_steps: int = 8  # model turns in the research loop, across all rounds
@@ -75,7 +83,8 @@ class Settings(BaseSettings):
         default="dev-key:alice:employees|engineering|kb-admins,exec-key:carol:employees|exec"
     )
     ingest_group: str = "kb-admins"
-    run_store_max_runs: int = 1000
+    run_store_max_runs: int = 1000  # in-memory store
+    run_retention_days: int = Field(default=90, ge=1)  # Postgres store
 
     otel_enabled: bool = False
     otel_endpoint: str = "http://localhost:4317"
@@ -84,6 +93,10 @@ class Settings(BaseSettings):
     def _check(self) -> Settings:
         if self.web_allowed_domains.strip() and self.web_blocked_domains.strip():
             raise ValueError("Set ARA_WEB_ALLOWED_DOMAINS or ARA_WEB_BLOCKED_DOMAINS, not both")
+        if self.reranker == "voyage" and self.voyage_api_key is None:
+            raise ValueError("ARA_RERANKER=voyage needs ARA_VOYAGE_API_KEY")
+        if self.reranker == "auto":
+            self.reranker = "local" if self.embedding_provider == "fastembed" else "none"
         return self
 
     def allowed_domains(self) -> list[str]:

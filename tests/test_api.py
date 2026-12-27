@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
 from ara.ingest import load_directory
 from ara.main import create_app
+from tests import files
 from tests.conftest import SAMPLES, make_settings
 
 ALICE = {"X-API-Key": "key-alice"}
@@ -86,3 +88,72 @@ def test_get_run_is_owner_only(client: TestClient) -> None:
     assert body["events"][-1]["type"] == "done"
     assert client.get(f"/v1/runs/{run_id}", headers=BOB).status_code == 404
     assert client.get("/v1/runs/does-not-exist", headers=ALICE).status_code == 404
+
+
+def _upload(client: TestClient, name: str, data: bytes, headers: dict[str, str] = ALICE, **form: str) -> Any:
+    return client.post("/v1/documents/upload", headers=headers, files={"file": (name, data)}, data=form)
+
+
+def test_uploaded_pdf_is_answered_with_its_page(client: TestClient) -> None:
+    data = files.pdf("Welcome to the office guide.", "The parking garage code is 4711.")
+    resp = _upload(client, "office-guide.pdf", data)
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["document"]["id"] == "office-guide.pdf" and resp.json()["status"] == "created"
+    answer = client.post("/v1/ask", headers=BOB, json={"question": "What is the parking garage code?"}).json()
+    assert "4711" in answer["answer"]["text"]
+    assert answer["answer"]["citations"][0]["location"] == "page 2"
+
+    assert _upload(client, "office-guide.pdf", data).json()["status"] == "unchanged"
+    changed = _upload(client, "office-guide.pdf", files.pdf("The parking garage code is 9000.")).json()
+    assert changed["document"]["version"] == 2
+    answer = client.post("/v1/ask", headers=BOB, json={"question": "What is the parking garage code?"}).json()
+    assert "9000" in answer["answer"]["text"] and "4711" not in answer["answer"]["text"]
+
+    assert client.delete("/v1/documents/office-guide.pdf", headers=BOB).status_code == 403
+    assert client.delete("/v1/documents/office-guide.pdf", headers=ALICE).status_code == 204
+    assert client.delete("/v1/documents/office-guide.pdf", headers=ALICE).status_code == 404
+    answer = client.post("/v1/ask", headers=BOB, json={"question": "What is the parking garage code?"}).json()
+    assert answer["answer"]["outcome"] == "not_found"
+
+
+def test_upload_errors_are_clear(client: TestClient) -> None:
+    assert _upload(client, "a.pdf", files.pdf("x"), headers=BOB).status_code == 403
+    assert _upload(client, "a.exe", b"MZ").status_code == 415
+    assert _upload(client, "a.pdf", b"broken").status_code == 422
+    assert "no text" in _upload(client, "scan.pdf", files.pdf("")).json()["detail"]
+    assert _upload(client, "a.txt", b"x", doc_id="../a").status_code == 422
+    assert _upload(client, "a b.txt", b"one").status_code == 201
+    clash = _upload(client, "a-b.txt", b"two")
+    assert clash.status_code == 409 and "a b.txt" in clash.json()["detail"]
+    assert _upload(client, "a-b.txt", b"two", doc_id="a-b.txt").status_code == 201
+
+
+def test_upload_size_limit() -> None:
+    with TestClient(create_app(make_settings(max_upload_mb=1))) as c:
+        assert _upload(c, "a.txt", b"x" * (1024 * 1024 + 1)).status_code == 413
+
+
+def test_readers_are_kept_and_the_list_respects_them(client: TestClient) -> None:
+    _upload(client, "plan.txt", b"The merger is code-named Osprey.", acl_groups="exec")
+    _upload(client, "plan.txt", b"The merger is code-named Heron.")
+    mine = {d["id"]: d for d in client.get("/v1/documents", headers=ALICE).json()}
+    assert mine["plan.txt"]["acl_groups"] == ["exec"] and mine["plan.txt"]["version"] == 2
+    assert "content_hash" not in mine["plan.txt"]
+    theirs = {d["id"] for d in client.get("/v1/documents", headers=BOB).json()}
+    assert "employee-handbook" in theirs and "plan.txt" not in theirs and "project-falcon" not in theirs
+    assert client.get("/v1/documents").status_code == 401
+
+
+def test_feedback_is_stored_with_the_run(client: TestClient) -> None:
+    asked = client.post("/v1/ask", headers=ALICE, json={"question": "How long is parental leave?"})
+    run = asked.json()["run_id"]
+    body = {"helpful": False, "comment": "Too short"}
+    assert client.post(f"/v1/runs/{run}/feedback", headers=BOB, json=body).status_code == 404
+    assert client.post(f"/v1/runs/{run}/feedback", headers=ALICE, json=body).status_code == 204
+    assert client.get(f"/v1/runs/{run}", headers=ALICE).json()["feedback"] == body
+
+
+def test_page_is_served_with_a_strict_policy(client: TestClient) -> None:
+    page = client.get("/")
+    assert page.status_code == 200 and "script-src 'self'" in page.headers["content-security-policy"]
+    assert client.get("/static/app.js").status_code == 200

@@ -25,6 +25,7 @@ def make_settings(**overrides: object) -> Settings:
         "web_provider": "fake",
         "embedding_provider": "hashing",
         "vector_backend": "memory",
+        "reranker": "none",
         "web_blocked_domains": "spam-seo.example",
         "api_keys": "key-alice:alice:employees|engineering|kb-admins,key-bob:bob:employees",
     }

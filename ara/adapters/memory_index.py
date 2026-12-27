@@ -7,7 +7,7 @@ import math
 from collections import Counter
 
 from ara.adapters.embeddings import cosine
-from ara.domain import Chunk
+from ara.domain import Chunk, DocumentConflict, DocumentInfo
 from ara.text import content_terms, term_list
 
 
@@ -61,6 +61,7 @@ class MemoryIndex:
     def __init__(self, rrf_k: int = 60, candidates: int = 30) -> None:
         self._chunks: dict[str, Chunk] = {}
         self._by_doc: dict[str, list[str]] = {}
+        self._docs: dict[str, DocumentInfo] = {}
         self._bm25 = BM25()
         self._rrf_k = rrf_k
         self._candidates = candidates
@@ -77,14 +78,32 @@ class MemoryIndex:
     async def count(self) -> int:
         return len(self._chunks)
 
-    async def replace_document(self, doc_id: str, chunks: list[Chunk]) -> None:
-        for cid in self._by_doc.pop(doc_id, []):
-            self._chunks.pop(cid, None)
-            self._bm25.remove(cid)
+    async def get_document(self, doc_id: str) -> DocumentInfo | None:
+        return self._docs.get(doc_id)
+
+    async def list_documents(self, groups: frozenset[str] | None) -> list[DocumentInfo]:
+        return [d for _, d in sorted(self._docs.items())
+                if groups is None or groups.intersection(d.acl_groups)]
+
+    async def save_document(self, info: DocumentInfo, chunks: list[Chunk]) -> None:
+        stored = self._docs.get(info.id)
+        if info.version != (stored.version + 1 if stored else 1):
+            raise DocumentConflict(info.id)
+        self._drop_chunks(info.id)
         for c in chunks:
             self._chunks[c.id] = c
             self._bm25.add(c.id, f"{c.title}\n{c.text}")
-        self._by_doc[doc_id] = [c.id for c in chunks]
+        self._by_doc[info.id] = [c.id for c in chunks]
+        self._docs[info.id] = info
+
+    async def delete_document(self, doc_id: str) -> bool:
+        self._drop_chunks(doc_id)
+        return self._docs.pop(doc_id, None) is not None
+
+    def _drop_chunks(self, doc_id: str) -> None:
+        for cid in self._by_doc.pop(doc_id, []):
+            self._chunks.pop(cid, None)
+            self._bm25.remove(cid)
 
     async def search(
         self, query: str, embedding: list[float], groups: frozenset[str], k: int

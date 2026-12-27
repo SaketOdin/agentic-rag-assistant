@@ -149,10 +149,9 @@ def render_context(context: list[NumberedEvidence]) -> str:
     out = []
     for ne in context:
         ev = ne.evidence
-        where = ev.url or ev.chunk_id or ev.api_function or ""
         out.append(
             f"<evidence n=\"{ne.n}\" id={quoteattr(ev.id)} type=\"{ev.source_type}\" "
-            f"title={quoteattr(ev.title)} source={quoteattr(where)}>\n{escape(ev.text)}\n</evidence>"
+            f"title={quoteattr(ev.title)} source={quoteattr(ev.where)}>\n{escape(ev.text)}\n</evidence>"
         )
     return "<evidence_list>\n" + "\n".join(out) + "\n</evidence_list>"
 

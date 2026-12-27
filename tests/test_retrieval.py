@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from ara.adapters.embeddings import HashingEmbedder, cosine
 from ara.adapters.memory_index import MemoryIndex, rrf_fuse
 from ara.domain import EVERYONE, Chunk, Document
@@ -39,7 +41,10 @@ def test_front_matter_sets_title_and_acl() -> None:
     doc = parse_markdown("x", "---\ntitle: Secret plan\nacl: exec, board\n---\n# Body\nHello.")
     assert doc.title == "Secret plan"
     assert doc.acl_groups == ["exec", "board"]
-    assert parse_markdown("y", "no front matter").acl_groups == [EVERYONE]
+    assert parse_markdown("y", "no front matter").acl_groups is None  # not stated
+    assert parse_markdown("z", "---\nA rule, not front matter").text.startswith("---")
+    with pytest.raises(ValueError, match="acl"):
+        parse_markdown("w", "---\nacl:\n---\nHello.")
 
 
 def test_chunker_keeps_headings_and_overlaps() -> None:

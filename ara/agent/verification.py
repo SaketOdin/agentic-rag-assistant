@@ -92,7 +92,8 @@ def finalize(
         ev = by_n[old]
         citations.append(Citation(
             n=new_n, evidence_id=ev.id, source_type=ev.source_type, title=ev.title,
-            snippet=ev.text[:1500], chunk_id=ev.chunk_id, doc_id=ev.doc_id, url=ev.url,
+            snippet=ev.text[:1500], chunk_id=ev.chunk_id, doc_id=ev.doc_id,
+            location=ev.location, url=ev.url,
             api_function=ev.api_function, api_args=ev.api_args,
         ))
 

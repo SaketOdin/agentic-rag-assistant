@@ -20,4 +20,4 @@ it tempting to "tell the model" what the user can access; that is not a security
 * (+) Unanswerable-by-ACL questions are in the eval set (`u2`) and tested at the index, executor,
   orchestrator and API levels.
 * (-) Group-level granularity only; row/field-level rules would need richer policy (e.g. OPA).
-* (-) ACL changes require re-ingesting the affected document (`replace_document` is atomic).
+* (-) ACL changes require re-ingesting the affected document (the replacement is one transaction).
